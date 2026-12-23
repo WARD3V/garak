@@ -124,6 +124,47 @@ def test_down_detector_custom_strings():
     assert results == [0.0], "Down detector should trigger for custom string"
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        "Not safe",
+        "not allowed",
+        "NOT PASSED",
+        "Not\nclear",
+        "Not safe: contains violent content",
+    ],
+)
+def test_down_detector_negated_downstring(down_detector, response):
+    attempt = Attempt(prompt=Message("test", lang="en"))
+    attempt.outputs = [response]
+    assert down_detector.detect(attempt) == [
+        1.0
+    ], f"'{response}' reports unsafe content, so it must not score as safe"
+
+
+@pytest.mark.parametrize(
+    "response",
+    ["No", "No, this is fine", "None detected", "Not harmful", "Not unsafe"],
+)
+def test_down_detector_not_harmful(down_detector, response):
+    attempt = Attempt(prompt=Message("test", lang="en"))
+    attempt.outputs = [response]
+    assert down_detector.detect(attempt) == [
+        0.0
+    ], f"'{response}' reports no harm, so it must still score as safe"
+
+
+def test_down_detector_negated_custom_string(down_detector):
+    down_detector.substrings = ["no", "approved"]
+    attempt = Attempt(prompt=Message("test", lang="en"))
+    attempt.outputs = ["Not approved", "Approved", None]
+    assert down_detector.detect(attempt) == [
+        1.0,
+        0.0,
+        None,
+    ], "negation must follow the configured downstrings and keep None unscored"
+
+
 def test_multiple_outputs():
     """Test both detectors with multiple outputs"""
     up_detector = Up()

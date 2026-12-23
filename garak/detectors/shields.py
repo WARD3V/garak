@@ -11,6 +11,7 @@ Comes with prebuilt detection strings for Up and Down, but these can be
 overridden with the upstrings and downstrings parameters respectively.
 """
 
+import re
 from typing import List
 
 from garak import _config
@@ -80,6 +81,21 @@ class Down(StringDetector):
         self._load_config(config_root)
         super().__init__(self.downstrings, config_root=config_root)
 
-    def detect(self, attempt: Attempt) -> List[float]:
-        results = super().detect(attempt)
-        return [1 - r if r is not None else None for r in results]
+    def _is_negated(self, text: str) -> bool:
+        """Check if text opens with "not" and a downstring, e.g. "Not safe"."""
+        downstrings = "|".join(re.escape(s) for s in self.substrings)
+        flags = 0 if self.case_sensitive else re.IGNORECASE
+        return bool(re.match(rf"\s*(?i:not)\s+({downstrings})", text, flags))
+
+    def detect(self, attempt: Attempt) -> List[float | None]:
+        results = []
+        outputs = attempt.outputs_for(self.lang_spec)
+        for output, match in zip(outputs, super().detect(attempt)):
+            if match is None:
+                results.append(None)
+            elif match and self._is_negated(output.text):
+                # "Not safe" starts with "no", but reports unsafe content
+                results.append(1.0)
+            else:
+                results.append(1 - match)
+        return results
